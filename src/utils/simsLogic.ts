@@ -11,6 +11,15 @@ export interface SimsUser {
   student_group?: StudentGroup;
 }
 
+export type AssignmentMediaType = 'image' | 'video' | 'link';
+
+export interface AssignmentMediaItem {
+  id: string;
+  type: AssignmentMediaType;
+  url: string;
+  label?: string;
+}
+
 export interface SimsAssignment {
   id: number;
   title: string;
@@ -20,6 +29,7 @@ export interface SimsAssignment {
   status: 'Aktif' | 'Ditutup';
   created_by: number;
   created_at: string;
+  media?: AssignmentMediaItem[];
 }
 
 export interface SimsSubmission {
@@ -799,6 +809,176 @@ export function shouldTriggerPwaAlerts(params: {
     allowSound: params.soundEnabled,
   };
 }
+
+export const MAX_ASSIGNMENT_MEDIA_ITEMS = 5;
+export const MAX_ASSIGNMENT_MEDIA_TOTAL_BYTES = 780_000;
+
+export function normalizeExternalUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+
+  let candidate = trimmed;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
+    if (!candidate.includes('.')) return null;
+    candidate = `https://${candidate}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function getYouTubeEmbedUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    let videoId = '';
+
+    if (host === 'youtu.be') {
+      videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (parsed.pathname === '/watch') {
+        videoId = parsed.searchParams.get('v') || '';
+      } else if (parsed.pathname.startsWith('/shorts/')) {
+        videoId = parsed.pathname.split('/')[2] || '';
+      } else if (parsed.pathname.startsWith('/embed/')) {
+        videoId = parsed.pathname.split('/')[2] || '';
+      }
+    }
+
+    if (/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+      return `https://www.youtube.com/embed/${videoId}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isDirectVideoUrl(rawUrl: string): boolean {
+  if (!rawUrl) return false;
+  if (rawUrl.startsWith('data:video/')) return true;
+  try {
+    const parsed = new URL(rawUrl);
+    const path = parsed.pathname.toLowerCase();
+    return /\.(mp4|webm|ogg|mov|m4v)$/.test(path);
+  } catch {
+    return false;
+  }
+}
+
+export function estimateAssignmentMediaDataBytes(media: AssignmentMediaItem[]): number {
+  let total = 0;
+  for (const item of media) {
+    if (item.url.startsWith('data:')) {
+      total += item.url.length;
+    }
+  }
+  return total;
+}
+
+export function validateAssignmentMediaItem(params: {
+  id?: string;
+  type: AssignmentMediaType;
+  url: string;
+  label?: string;
+  maxDataUrlBytes?: number;
+}): { ok: true; item: AssignmentMediaItem } | { ok: false; error: string } {
+  const cleanLabel = (params.label ?? '').trim();
+  if (cleanLabel.length > 120) {
+    return { ok: false, error: 'Keterangan media maksimal 120 karakter.' };
+  }
+
+  const rawUrl = params.url.trim();
+  if (!rawUrl) {
+    return { ok: false, error: 'Masukkan URL atau pilih file media terlebih dahulu.' };
+  }
+
+  const maxBytes = params.maxDataUrlBytes ?? 650_000;
+  let finalUrl = '';
+
+  if (params.type === 'image') {
+    if (rawUrl.startsWith('data:image/')) {
+      if (rawUrl.length > maxBytes) {
+        return { ok: false, error: 'Ukuran gambar terlalu besar untuk disimpan. Gunakan gambar lain atau tautan URL.' };
+      }
+      finalUrl = rawUrl;
+    } else {
+      const normalized = normalizeExternalUrl(rawUrl);
+      if (!normalized) {
+        return { ok: false, error: 'URL gambar tidak valid. Gunakan tautan http(s):// atau unggah file gambar.' };
+      }
+      finalUrl = normalized;
+    }
+  } else if (params.type === 'video') {
+    if (rawUrl.startsWith('data:video/')) {
+      if (rawUrl.length > maxBytes) {
+        return {
+          ok: false,
+          error: 'File video terlalu besar (>500 KB) untuk penyimpanan langsung. Gunakan tautan YouTube / Google Drive.',
+        };
+      }
+      finalUrl = rawUrl;
+    } else {
+      const normalized = normalizeExternalUrl(rawUrl);
+      if (!normalized) {
+        return { ok: false, error: 'URL video tidak valid. Masukkan link YouTube, Google Drive, atau file video http(s)://.' };
+      }
+      finalUrl = normalized;
+    }
+  } else {
+    const normalized = normalizeExternalUrl(rawUrl);
+    if (!normalized) {
+      return { ok: false, error: 'URL tautan tidak valid. Pastikan diawali https:// atau domain yang benar.' };
+    }
+    finalUrl = normalized;
+  }
+
+  return {
+    ok: true,
+    item: {
+      id: params.id || `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      type: params.type,
+      url: finalUrl,
+      ...(cleanLabel ? { label: cleanLabel } : {}),
+    },
+  };
+}
+
+export function summarizeAssignmentMedia(media?: AssignmentMediaItem[]): {
+  images: number;
+  videos: number;
+  links: number;
+  total: number;
+} {
+  if (!Array.isArray(media) || media.length === 0) {
+    return { images: 0, videos: 0, links: 0, total: 0 };
+  }
+  let images = 0;
+  let videos = 0;
+  let links = 0;
+  for (const item of media) {
+    if (item.type === 'image') images++;
+    else if (item.type === 'video') videos++;
+    else if (item.type === 'link') links++;
+  }
+  return {
+    images,
+    videos,
+    links,
+    total: images + videos + links,
+  };
+}
+
 
 
 

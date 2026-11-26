@@ -28,7 +28,11 @@
         "deadline": { "type": "string" },
         "status": { "type": "string", "enum": ["Aktif", "Ditutup"] },
         "created_by": { "type": "number" },
-        "created_at": { "type": "string" }
+        "created_at": { "type": "string" },
+        "media": {
+          "type": "array",
+          "description": "Daftar media tugas dari guru (gambar, video, atau tautan)"
+        }
       },
       "required": ["id", "title", "deadline", "status"]
     },

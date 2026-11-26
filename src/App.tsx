@@ -61,6 +61,7 @@ import {
   type SimsUser as User,
   type StudentGroup,
   type SimsAssignment as Assignment,
+  type AssignmentMediaItem,
   type SimsSubmission as Submission,
   type SimsNotification as NotificationItem,
   type NotificationPermissionState,
@@ -75,6 +76,11 @@ import {
 } from './utils/pwaNotifications';
 import { PWAInstallButton, OfflineIndicator, OfflineBadge, PWANotificationBanner } from './components/PWAComponents';
 import { BulkImportUsersModal } from './components/BulkImportUsersModal';
+import {
+  AssignmentMediaBadges,
+  AssignmentMediaGallery,
+  AssignmentMediaEditor,
+} from './components/AssignmentMediaSection';
 
 const OFFLINE_SNAPSHOT_KEY = 'sims_offline_snapshot_v1';
 const PWA_SOUND_ENABLED_KEY = 'sims_pwa_sound_enabled';
@@ -154,6 +160,7 @@ export default function App() {
   const [taskEndDate, setTaskEndDate] = useState<string>('');
 
   // Modals
+  const [detailModalTask, setDetailModalTask] = useState<Assignment | null>(null);
   const [submitModalTask, setSubmitModalTask] = useState<Assignment | null>(null);
   const [viewResultSub, setViewResultSub] = useState<{ assignment: Assignment; submission: Submission } | null>(null);
   const [editTaskModalData, setEditTaskModalData] = useState<Assignment | null | 'new'>(null);
@@ -1092,6 +1099,14 @@ export default function App() {
                   </div>
                   <div className="hidden md:flex items-center gap-3 shrink-0">
                     <button
+                      disabled={!selectedTask}
+                      onClick={() => selectedTask && setDetailModalTask(selectedTask)}
+                      className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 rounded-xl font-semibold text-sm flex items-center gap-2 border border-slate-700 transition whitespace-nowrap"
+                    >
+                      <FileText className="w-4 h-4 shrink-0" />
+                      <span>Detail &amp; Media</span>
+                    </button>
+                    <button
                       disabled={!selectedTask?.canSubmit}
                       onClick={() => setSubmitModalTask(selectedTask)}
                       className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:hover:bg-blue-600 text-white rounded-xl font-semibold text-sm flex items-center gap-2 shadow-lg shadow-blue-600/30 transition whitespace-nowrap"
@@ -1130,6 +1145,7 @@ export default function App() {
                           <div className="min-w-0">
                             <div className="font-semibold text-white text-base">{t.title}</div>
                             <div className="text-xs text-slate-400 mt-0.5">{t.subject}</div>
+                            <AssignmentMediaBadges media={t.media} />
                           </div>
                           <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
                             t.sub?.status === 'Selesai' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
@@ -1160,7 +1176,18 @@ export default function App() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedStudentTaskId(t.id);
+                              setDetailModalTask(t);
+                            }}
+                            className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                          >
+                            <FileText className="w-4 h-4 shrink-0" />
+                            <span>Detail &amp; Media</span>
+                          </button>
                           <button
                             type="button"
                             disabled={!t.canSubmit}
@@ -1182,10 +1209,10 @@ export default function App() {
                                 setViewResultSub({ assignment: t, submission: t.sub });
                               }
                             }}
-                            className="flex-1 py-2.5 px-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-slate-200 border border-slate-700 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition"
+                            className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-45 text-slate-200 border border-slate-700 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition"
                           >
                             <Eye className="w-4 h-4 shrink-0" />
-                            <span>Lihat Hasil</span>
+                            <span>Hasil</span>
                           </button>
                         </div>
                       </div>
@@ -1220,7 +1247,10 @@ export default function App() {
                               selectedStudentTaskId === t.id ? 'bg-blue-600/10 border-l-4 border-blue-500' : ''
                             }`}
                           >
-                            <td className="p-4 font-semibold text-white">{t.title}</td>
+                            <td className="p-4">
+                              <div className="font-semibold text-white">{t.title}</div>
+                              <AssignmentMediaBadges media={t.media} />
+                            </td>
                             <td className="p-4 text-slate-300">{t.subject}</td>
                             <td className="p-4 text-slate-300">{formatWib(t.deadline)}</td>
                             <td className="p-4">
@@ -1766,6 +1796,7 @@ export default function App() {
                             <div className="min-w-0">
                               <div className="font-semibold text-white text-base">{a.title}</div>
                               <div className="text-xs text-slate-400 mt-0.5">{a.subject}</div>
+                              <AssignmentMediaBadges media={a.media} />
                             </div>
                             <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
                               a.status === 'Aktif' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'
@@ -1816,6 +1847,15 @@ export default function App() {
                           </div>
 
                           <div className="flex items-center gap-2 pt-1">
+                            {a.media && a.media.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setDetailModalTask(a)}
+                                className="py-2 px-3 bg-blue-600/15 hover:bg-blue-600/25 text-blue-300 border border-blue-500/30 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5"
+                              >
+                                <Eye className="w-3.5 h-3.5" /> Media
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => setEditTaskModalData(a)}
@@ -1889,7 +1929,10 @@ export default function App() {
 
                           return (
                             <tr key={a.id} className="hover:bg-slate-800/50 transition">
-                              <td className="p-4 font-semibold text-white">{a.title}</td>
+                              <td className="p-4">
+                                <div className="font-semibold text-white">{a.title}</div>
+                                <AssignmentMediaBadges media={a.media} />
+                              </td>
                               <td className="p-4 text-slate-300">{a.subject}</td>
                               <td className="p-4 text-slate-300">
                                 <div className="font-medium text-slate-200">{formatWibDateOnly(a.created_at, true)}</div>
@@ -1936,6 +1979,14 @@ export default function App() {
                                 </div>
                               </td>
                               <td className="p-4 text-right space-x-2 whitespace-nowrap">
+                                {a.media && a.media.length > 0 && (
+                                  <button
+                                    onClick={() => setDetailModalTask(a)}
+                                    className="px-3 py-1.5 bg-blue-600/15 hover:bg-blue-600/25 text-blue-300 border border-blue-500/30 rounded-lg text-xs font-medium transition inline-flex items-center gap-1.5"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" /> Media
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => setEditTaskModalData(a)}
                                   className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium transition inline-flex items-center gap-1.5"
@@ -2474,6 +2525,87 @@ export default function App() {
 
       {/* --- MODALS --- */}
 
+      {/* 0. Modal Detail & Media Tugas */}
+      {detailModalTask && (() => {
+        const subForDetail =
+          currentUser.role === 'Siswa'
+            ? submissions.find((s) => s.assignment_id === detailModalTask.id && s.student_id === currentUser.id)
+            : undefined;
+        const canSubmitFromDetail =
+          currentUser.role === 'Siswa' &&
+          detailModalTask.status === 'Aktif' &&
+          subForDetail?.status !== 'Selesai';
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="task-detail-modal-title"
+            className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 shadow-2xl space-y-4">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                <div className="min-w-0">
+                  <h3 id="task-detail-modal-title" className="text-lg font-bold text-white">
+                    {detailModalTask.title}
+                  </h3>
+                  <div className="text-xs text-slate-400 mt-1">
+                    {detailModalTask.subject || 'Umum'} • Tenggat: {formatWib(detailModalTask.deadline)}
+                  </div>
+                </div>
+                <button
+                  aria-label="Tutup"
+                  onClick={() => setDetailModalTask(null)}
+                  className="text-slate-400 hover:text-white shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {detailModalTask.description ? (
+                <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 text-sm text-slate-200 whitespace-pre-wrap leading-relaxed">
+                  {detailModalTask.description}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500 italic">Tidak ada instruksi tertulis tambahan.</div>
+              )}
+
+              {detailModalTask.media && detailModalTask.media.length > 0 ? (
+                <AssignmentMediaGallery media={detailModalTask.media} />
+              ) : (
+                <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 text-xs text-slate-500 text-center">
+                  Guru belum melampirkan gambar, video, atau link untuk tugas ini.
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setDetailModalTask(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-semibold transition"
+                >
+                  Tutup
+                </button>
+                {canSubmitFromDetail && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailModalTask;
+                      setDetailModalTask(null);
+                      setSubmitModalTask(target);
+                    }}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-semibold transition flex items-center gap-2 shadow-lg shadow-blue-600/30"
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>Kumpulkan Bukti</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* 1. Modal Kumpulkan Bukti (Siswa) */}
       {submitModalTask && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -2488,7 +2620,16 @@ export default function App() {
             <div>
               <div className="font-semibold text-white">{submitModalTask.title}</div>
               <div className="text-xs text-slate-400 mt-1">Tenggat: {formatWib(submitModalTask.deadline)}</div>
+              {submitModalTask.description && (
+                <p className="text-xs text-slate-300 mt-2 bg-slate-950/60 border border-slate-800 rounded-xl p-3 whitespace-pre-wrap">
+                  {submitModalTask.description}
+                </p>
+              )}
             </div>
+
+            {submitModalTask.media && submitModalTask.media.length > 0 && (
+              <AssignmentMediaGallery media={submitModalTask.media} />
+            )}
 
             <SubmissionUploadBox
               assignmentId={submitModalTask.id}
@@ -2593,7 +2734,8 @@ export default function App() {
                 deadline: payload.deadline,
                 status: payload.status,
                 created_by: currentUser.id,
-                created_at: new Date().toISOString()
+                created_at: new Date().toISOString(),
+                ...(Array.isArray(payload.media) && payload.media.length > 0 ? { media: payload.media } : {}),
               };
               const { queuedOffline } = await commitFirestoreWrite(
                 setDoc(doc(db, 'assignments', String(newAsg.id)), newAsg),
@@ -2612,7 +2754,15 @@ export default function App() {
               );
             } else {
               const target = editTaskModalData as Assignment;
-              const updated = { ...target, ...payload };
+              const updated: Assignment = {
+                ...target,
+                title: payload.title,
+                subject: payload.subject,
+                description: payload.description,
+                status: payload.status,
+                deadline: payload.deadline,
+                media: Array.isArray(payload.media) ? payload.media : [],
+              };
               const { queuedOffline } = await commitFirestoreWrite(
                 setDoc(doc(db, 'assignments', String(target.id)), updated),
                 OperationType.UPDATE,
@@ -3086,6 +3236,7 @@ function AssignmentEditModal({
   const [subject, setSubject] = useState(task?.subject || defaultSubject);
   const [description, setDescription] = useState(task?.description || '');
   const [status, setStatus] = useState<'Aktif' | 'Ditutup'>(task?.status || 'Aktif');
+  const [media, setMedia] = useState<AssignmentMediaItem[]>(task?.media || []);
 
   const defaultDate = task ? new Date(task.deadline).toISOString().split('T')[0] : new Date(Date.now() + 86400000).toISOString().split('T')[0];
   const defaultTime = task ? new Date(task.deadline).toTimeString().substring(0, 5) : '23:59';
@@ -3095,7 +3246,7 @@ function AssignmentEditModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-4">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <h3 className="text-lg font-bold text-white">{task ? 'Ubah Tugas' : 'Buat Tugas Baru'}</h3>
           <button aria-label="Tutup" onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
@@ -3165,9 +3316,11 @@ function AssignmentEditModal({
               id="task-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-white outline-none focus:border-blue-500 h-28 resize-none"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm text-white outline-none focus:border-blue-500 h-24 resize-none"
             />
           </div>
+
+          <AssignmentMediaEditor media={media} onChange={setMedia} />
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -3176,7 +3329,7 @@ function AssignmentEditModal({
             onClick={() => {
               if (!title.trim()) return;
               const deadline = new Date(`${dateStr}T${timeStr}:00+07:00`).toISOString();
-              onSave({ title, subject, description, status, deadline });
+              onSave({ title, subject, description, status, deadline, media });
             }}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-semibold transition flex items-center gap-2 shadow-lg shadow-blue-600/30"
           >

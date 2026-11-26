@@ -20,6 +20,11 @@ import {
   parseOfflineSnapshot,
   findNewUnreadNotificationPopups,
   shouldTriggerPwaAlerts,
+  normalizeExternalUrl,
+  getYouTubeEmbedUrl,
+  isDirectVideoUrl,
+  validateAssignmentMediaItem,
+  summarizeAssignmentMedia,
   type SimsUser,
   type SimsAssignment,
   type SimsSubmission,
@@ -656,5 +661,82 @@ test('shouldTriggerPwaAlerts enables popup and sound automatically for installed
     }),
     { eligible: true, allowPopup: true, allowSound: false }
   );
+});
+
+test('normalizeExternalUrl, getYouTubeEmbedUrl, and isDirectVideoUrl validate and parse teacher media links safely', () => {
+  assert.equal(normalizeExternalUrl('youtube.com/watch?v=dQw4w9WgXcQ'), 'https://youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(normalizeExternalUrl('https://drive.google.com/file/d/abc/view'), 'https://drive.google.com/file/d/abc/view');
+  assert.equal(normalizeExternalUrl('javascript:alert(1)'), null);
+  assert.equal(normalizeExternalUrl('not a url'), null);
+
+  assert.equal(
+    getYouTubeEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),
+    'https://www.youtube.com/embed/dQw4w9WgXcQ'
+  );
+  assert.equal(
+    getYouTubeEmbedUrl('https://youtu.be/dQw4w9WgXcQ?t=10'),
+    'https://www.youtube.com/embed/dQw4w9WgXcQ'
+  );
+  assert.equal(
+    getYouTubeEmbedUrl('https://youtube.com/shorts/AbCdEf12345'),
+    'https://www.youtube.com/embed/AbCdEf12345'
+  );
+  assert.equal(getYouTubeEmbedUrl('https://example.com/video.mp4'), null);
+
+  assert.equal(isDirectVideoUrl('https://cdn.example.com/lesson.mp4?token=1'), true);
+  assert.equal(isDirectVideoUrl('data:video/mp4;base64,AAAA'), true);
+  assert.equal(isDirectVideoUrl('https://youtube.com/watch?v=dQw4w9WgXcQ'), false);
+});
+
+test('validateAssignmentMediaItem and summarizeAssignmentMedia enforce types, size bounds, and counts', () => {
+  const linkOk = validateAssignmentMediaItem({
+    id: 'm1',
+    type: 'link',
+    url: 'docs.google.com/document/d/123',
+    label: '  Modul Matematika  ',
+  });
+  assert.equal(linkOk.ok, true);
+  if (linkOk.ok) {
+    assert.equal(linkOk.item.url, 'https://docs.google.com/document/d/123');
+    assert.equal(linkOk.item.label, 'Modul Matematika');
+  }
+
+  const badJsLink = validateAssignmentMediaItem({
+    type: 'link',
+    url: 'javascript:alert(1)',
+  });
+  assert.equal(badJsLink.ok, false);
+
+  const imgOk = validateAssignmentMediaItem({
+    id: 'm2',
+    type: 'image',
+    url: 'data:image/jpeg;base64,/9j/4AAQ',
+  });
+  assert.equal(imgOk.ok, true);
+  if (imgOk.ok) {
+    assert.equal('label' in imgOk.item, false);
+  }
+
+  const oversizedVideo = validateAssignmentMediaItem({
+    type: 'video',
+    url: 'data:video/mp4;base64,' + 'A'.repeat(1000),
+    maxDataUrlBytes: 500,
+  });
+  assert.equal(oversizedVideo.ok, false);
+
+  const ytVideoOk = validateAssignmentMediaItem({
+    id: 'm3',
+    type: 'video',
+    url: 'https://youtu.be/dQw4w9WgXcQ',
+    label: 'Video Penjelasan',
+  });
+  assert.equal(ytVideoOk.ok, true);
+
+  const summary = summarizeAssignmentMedia([
+    ...(imgOk.ok ? [imgOk.item] : []),
+    ...(ytVideoOk.ok ? [ytVideoOk.item] : []),
+    ...(linkOk.ok ? [linkOk.item] : []),
+  ]);
+  assert.deepEqual(summary, { images: 1, videos: 1, links: 1, total: 3 });
 });
 
